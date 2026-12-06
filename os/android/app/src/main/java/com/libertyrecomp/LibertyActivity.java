@@ -55,13 +55,15 @@ public class LibertyActivity extends SDLActivity {
     private static final String RESOURCES = "Resources";
     private static final String RESOURCES_STAMP = ".stamp";
     private static final String DEFAULT_ARGS = "default_args.txt";
+    static final String OVERLAY_FILE = "overlay.txt";
+    static final String GRAPHICS_FILE = "graphics.txt";
 
     private String[] mArguments = new String[0];
     /** "--android_surface=WxH" in args.txt: fixed swapchain size, scaled to the panel by the display hardware. */
     private static final String SURFACE_ARGUMENT = "--android_surface=";
     private int mSurfaceWidth;
     private int mSurfaceHeight;
-    private String mDriverMode = DriverBridge.TURNIP;
+    private String mDriverMode = DriverBridge.defaultMode();
     /** driver.txt as found, for the launch report. */
     private String mDriverText;
     private File mDataRoot;
@@ -116,7 +118,9 @@ public class LibertyActivity extends SDLActivity {
         writeLaunchReport(status, reason);
         if (reason != null) {
             throw new UnsatisfiedLinkError(reason
-                    + "\n\nSupported GPUs: Qualcomm Adreno 6xx and 7xx, ARM Mali (experimental)."
+                    + (DriverBridge.isMaliBuild()
+                            ? "\n\nThis is the Mali build: it needs a GPU driver with Vulkan 1.1 or newer."
+                            : "\n\nSupported GPUs: Qualcomm Adreno 6xx and 7xx.")
                     + "\nA report was saved to Android/data/" + getPackageName()
                     + "/files/" + LAUNCH_REPORT + ".");
         }
@@ -137,7 +141,7 @@ public class LibertyActivity extends SDLActivity {
             version = info.versionName + " (" + info.versionCode + ")";
         } catch (Exception ignored) {
         }
-        report.append("Liberty Recompiled for Android ").append(version).append('\n');
+        report.append("ZMOD Liberty for Android ").append(version).append('\n');
         report.append("time: ").append(new java.util.Date()).append('\n');
         report.append("device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
                 .append(" (").append(Build.DEVICE).append(", board ").append(Build.BOARD)
@@ -157,6 +161,8 @@ public class LibertyActivity extends SDLActivity {
         String kgsl = readFirstLine(new File("/sys/class/kgsl/kgsl-3d0/gpu_model"));
         report.append("kgsl gpu: ").append(kgsl != null ? kgsl : "(not readable or not Adreno)")
                 .append('\n');
+        report.append("build: ").append(BuildConfig.GPU_FAMILY)
+                .append(" (default driver ").append(DriverBridge.defaultMode()).append(")\n");
         report.append("driver.txt: ")
                 .append(mDriverText == null ? "(none)" : "\"" + mDriverText + "\"")
                 .append(" -> ").append(mDriverMode).append('\n');
@@ -254,13 +260,21 @@ public class LibertyActivity extends SDLActivity {
         } catch (IOException e) {
             Log.e(TAG, "copying bundled resources failed", e);
         }
+        try {
+            syncTouchIcons(this);
+        } catch (IOException e) {
+            Log.e(TAG, "copying touch icons failed", e);
+        }
         setenv("XDG_DATA_HOME", dataRoot.getAbsolutePath());
         setenv("HOME", dataRoot.getAbsolutePath());
         setenv("REX_RESOURCES_DIR", resources.getAbsolutePath());
         // Turnip's GMEM (tiled) mode loses ~15% on this renderer's many small
         // passes and resolves; direct system-memory rendering is faster on the
-        // Adreno 650. env.txt may override it.
-        setenv("TU_DEBUG", "sysmem");
+        // Adreno 650. TU_DEBUG means nothing to any other driver, so the Mali
+        // build leaves it unset. env.txt may override it either way.
+        if (!DriverBridge.isMaliBuild()) {
+            setenv("TU_DEBUG", "sysmem");
+        }
         applyEnvironmentFile(new File(dataRoot, "env.txt"));
         File argsFile = new File(dataRoot, "args.txt");
         if (!argsFile.isFile()) {
@@ -275,6 +289,21 @@ public class LibertyActivity extends SDLActivity {
         migrateArguments(argsFile);
         migrateConfig(new File(new File(dataRoot, "LibertyRecomp"), "native.toml"));
         List<String> arguments = new ArrayList<>(Arrays.asList(readArguments(argsFile)));
+        // Performance overlay lines chosen on the launcher (written by
+        // LauncherActivity); later arguments win, so these override args.txt.
+        // Graphics settings chosen on the launcher; like the overlay lines they
+        // come after args.txt and so override it.
+        for (String argument : readArguments(new File(dataRoot, GRAPHICS_FILE))) {
+            // The swipe camera was removed from the launcher in alpha 1.4; ignore
+            // choices saved by older versions so they cannot get stuck on it.
+            if (argument.startsWith("--gta4_touch_camera=")
+                    || argument.startsWith("--gta4_touch_swipe_sensitivity=")) continue;
+            // The context layout was removed from the launcher in alpha 1.4:
+            // an old choice falls back to the default (Liberty).
+            if (argument.equals("--gta4_touch_layout=context")) continue;
+            arguments.add(argument);
+        }
+        arguments.addAll(Arrays.asList(readArguments(new File(dataRoot, OVERLAY_FILE))));
         // The runtime's own log (warnings and errors at the default level) goes
         // to logcat and Liberty Recompiled/logs, and ends up in crash reports.
         // Both switches together: categories without --diagnostics=true make
@@ -312,7 +341,12 @@ public class LibertyActivity extends SDLActivity {
                 Log.w(TAG, "bad " + argument);
             }
         }
-        mArguments = arguments.toArray(new String[0]);
+        // Always the native Vulkan renderer: the emulated one ("Emulated" in the
+        // game's Renderer setting) crashes on Android, and a saved choice would
+        // otherwise crash every launch. Command-line values override the saved
+        // config, so this also recovers installs that already picked it.
+        arguments.add("--gpu_plugin=gta4-native");
+        mArguments = withoutDuplicateOptions(arguments).toArray(new String[0]);
         String driver = readFirstLine(new File(dataRoot, "driver.txt"));
         mDriverText = driver;
         String lower = driver == null ? "" : driver.toLowerCase(Locale.ROOT);
@@ -321,8 +355,11 @@ public class LibertyActivity extends SDLActivity {
                     + driver.substring(DriverBridge.CUSTOM_PREFIX.length()).trim();
         } else if (lower.equals(DriverBridge.SYSTEM)) {
             mDriverMode = DriverBridge.SYSTEM;
-        } else if (!lower.isEmpty() && !lower.equals(DriverBridge.TURNIP)) {
-            Log.w(TAG, "unknown driver.txt value \"" + driver + "\", using Turnip");
+        } else if (lower.equals(DriverBridge.TURNIP)) {
+            mDriverMode = DriverBridge.TURNIP;
+        } else if (!lower.isEmpty()) {
+            Log.w(TAG, "unknown driver.txt value \"" + driver + "\", using "
+                    + DriverBridge.defaultMode());
         }
         Log.i(TAG, "data=" + dataRoot + " resources=" + resources
                 + " args=" + mArguments.length + " driver=" + mDriverMode);
@@ -429,6 +466,50 @@ public class LibertyActivity extends SDLActivity {
         }
         Log.i(TAG, "bundled resources copied to " + target);
         return target;
+    }
+
+    /**
+     * Copies the Liberty touch layout's icon PNGs (assets/touch-icons) to
+     * files/LibertyRecomp/touch-icons, where the game's icon cache loads them.
+     * Recopied whenever the app is updated, so new icons replace old ones.
+     */
+    static synchronized void syncTouchIcons(Context context) throws IOException {
+        // The game's user folder is the external files folder on some setups and
+        // the internal one on others, so the icons go to both.
+        IOException failure = null;
+        File external = context.getExternalFilesDir(null);
+        for (File root : new File[] {context.getFilesDir(), external}) {
+            if (root == null) continue;
+            try {
+                syncTouchIconsTo(context, new File(new File(root, "LibertyRecomp"), "touch-icons"));
+            } catch (IOException e) {
+                failure = e;
+            }
+        }
+        if (failure != null) throw failure;
+    }
+
+    private static void syncTouchIconsTo(Context context, File target) throws IOException {
+        String stamp;
+        try {
+            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            stamp = info.versionCode + ":" + info.lastUpdateTime;
+        } catch (Exception e) {
+            stamp = "unknown";
+        }
+        File stampFile = new File(target, ".stamp");
+        if (stamp.equals(readFirstLine(stampFile))) return;
+        String[] icons = context.getAssets().list("touch-icons");
+        if (icons == null || icons.length == 0) return;
+        if (!target.isDirectory() && !target.mkdirs()) throw new IOException("cannot create " + target);
+        for (String icon : icons) {
+            if (!icon.endsWith(".png")) continue;
+            copyAssetTree(context.getAssets(), "touch-icons/" + icon, new File(target, icon));
+        }
+        try (OutputStream out = new FileOutputStream(stampFile)) {
+            out.write(stamp.getBytes(StandardCharsets.UTF_8));
+        }
+        Log.i(TAG, "touch icons copied to " + target);
     }
 
     private static void copyAssetTree(AssetManager assets, String path, File target)
@@ -596,6 +677,42 @@ public class LibertyActivity extends SDLActivity {
     }
 
     /** One argument per line; blank lines and lines starting with '#' are skipped. */
+
+    /**
+     * The runtime's command-line parser (CLI11) rejects an option given twice,
+     * and on that error it ignores the whole command line. graphics.txt and
+     * overlay.txt repeat options that args.txt already sets, so keep only the
+     * last occurrence of each option: launcher choices override args.txt.
+     * "--no-name" counts as the same option as "--name".
+     */
+    static List<String> withoutDuplicateOptions(List<String> arguments) {
+        java.util.Map<String, Integer> lastIndex = new java.util.HashMap<>();
+        for (int i = 0; i < arguments.size(); ++i) {
+            String key = optionKey(arguments.get(i));
+            if (key != null) lastIndex.put(key, i);
+        }
+        List<String> result = new ArrayList<>(arguments.size());
+        for (int i = 0; i < arguments.size(); ++i) {
+            String argument = arguments.get(i);
+            String key = optionKey(argument);
+            if (key == null || lastIndex.get(key) == i) {
+                result.add(argument);
+            } else {
+                Log.i(TAG, "dropping overridden argument " + argument);
+            }
+        }
+        return result;
+    }
+
+    private static String optionKey(String argument) {
+        if (argument == null || !argument.startsWith("--")) return null;
+        String name = argument.substring(2);
+        int equals = name.indexOf('=');
+        if (equals >= 0) name = name.substring(0, equals);
+        if (name.startsWith("no-")) name = name.substring(3);
+        return name.trim().toLowerCase(Locale.ROOT);
+    }
+
     private static String[] readArguments(File file) {
         List<String> arguments = new ArrayList<>();
         if (file.isFile()) {

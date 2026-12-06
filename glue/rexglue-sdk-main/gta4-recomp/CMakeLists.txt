@@ -59,6 +59,7 @@ set(GTA4_APP_SOURCES
     src/input/context_touch_activity_layout.cpp
     src/input/context_touch_overlay.cpp
     src/input/gamepad_touch_overlay.cpp
+    src/input/liberty_touch_overlay.cpp
     src/gta4_touch_guest_hooks.cpp
     src/network/community_multiplayer.cpp
     src/network/gta4_voice_audio.cpp
@@ -401,6 +402,9 @@ elseif(ANDROID)
     set(LIBERTY_ANDROID_PGO "" CACHE STRING "Android libmain PGO: generate | <file.profdata>")
     target_sources(LibertyRecomp PRIVATE src/android/android_pgo_dump.cpp
         src/android/android_frame_wait_hook.cpp
+        src/android/android_frame_stats.cpp
+        src/android/android_perf_overlay.cpp
+        src/android/android_performance_hint.cpp
         src/android/android_stale_object_guard.cpp
         src/android/android_thread_pinning.cpp
         src/android/android_power.cpp)
