@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 project(gta4_recomp LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
+add_compile_options(-fexperimental-library)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/sources.cmake")
