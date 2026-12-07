@@ -38033,7 +38033,22 @@ bool Gta4NativeGraphicsSystem::ClearGuestOutput(
         return presenter_written;
       },
       ui::GuestOutputProvenance{
-          .frame_rate_limit = rex::cvar::Query<uint32_t>("gta4_frame_limit"),
+          .frame_rate_limit = []() -> uint32_t {
+            static uint32_t cached_fps = 0;
+            static bool has_file = false;
+            static int fps_tick = 60;
+            if (++fps_tick >= 60) {
+                fps_tick = 0;
+                if (FILE* f = std::fopen("/storage/emulated/0/Android/data/com.libertyrecomp/files/fps_cap.txt", "r")) {
+                    uint32_t val = 0;
+                    if (std::fscanf(f, "%u", &val) == 1) { cached_fps = val; has_file = true; }
+                    std::fclose(f);
+                } else {
+                    has_file = false;
+                }
+            }
+            return has_file ? cached_fps : rex::cvar::Query<uint32_t>("gta4_frame_limit");
+        }(),
           .producer_backpressure = present.device != 0,
           .tv_session_id = present.diagnostic_tv_session_id,
           .title_present_id = present.diagnostic_present_id,

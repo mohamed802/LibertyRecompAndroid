@@ -92,6 +92,26 @@ public class LibertyActivity extends SDLActivity {
     protected void onCreate(Bundle savedInstanceState) {
         prepareEnvironment();
         super.onCreate(savedInstanceState);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                getWindow().setSustainedPerformanceMode(true);
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                android.view.Display display = getWindowManager().getDefaultDisplay();
+                android.view.Display.Mode[] modes = display.getSupportedModes();
+                android.view.Display.Mode bestMode = display.getMode();
+                for (android.view.Display.Mode m : modes) {
+                    if (m.getPhysicalWidth() == bestMode.getPhysicalWidth() &&
+                        m.getPhysicalHeight() == bestMode.getPhysicalHeight() &&
+                        m.getRefreshRate() > bestMode.getRefreshRate()) {
+                        bestMode = m;
+                    }
+                }
+                android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.preferredDisplayModeId = bestMode.getModeId();
+                getWindow().setAttributes(lp);
+            }
+        } catch (Throwable ignored) {}
         // A controller-driven game sends no touch events for minutes at a time.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // Steady clocks the device can hold, instead of peaks followed by

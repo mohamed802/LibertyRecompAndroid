@@ -837,6 +837,22 @@ bool UpdateAndDrawLibertyTouchOverlay(ImDrawList* draw, ImFont* font, float font
         cam_finger = 0;
         s.stick[1] = ImVec2(0.0f, 0.0f);
     }
+    static uint64_t cam_finger = 0;
+    static ImVec2 cam_last_pos(0.0f, 0.0f);
+    static float cam_sens = 1.0f;
+    static int cam_tick = 0;
+    if (++cam_tick >= 60) {
+        cam_tick = 0;
+        if (FILE* f = std::fopen("/storage/emulated/0/Android/data/com.libertyrecomp/files/cam_sens.txt", "r")) {
+            float val = 1.0f;
+            if (std::fscanf(f, "%f", &val) == 1 && val >= 0.1f && val <= 5.0f) cam_sens = val;
+            std::fclose(f);
+        }
+    }
+    if (cam_finger != 0 && !touches.count(cam_finger)) {
+        cam_finger = 0;
+        s.stick[1] = ImVec2(0.0f, 0.0f);
+    }
   bool layout_changed = false;
   s.steer = 0.0f;
   for (const auto& [key, position] : touches) {
@@ -880,7 +896,7 @@ bool UpdateAndDrawLibertyTouchOverlay(ImDrawList* draw, ImFont* font, float font
       found = s.fingers.emplace(key, finger).first;
     }
     const int index = found->second.control;
-    if (index < 0 || index >= int(s.placed.size())) {
+        if (index < 0 || index >= int(s.placed.size())) {
             if (!s.editing && !stick_owned[1]) {
                 if (cam_finger == 0 && position.x > width * 0.38f) {
                     cam_finger = key;
@@ -897,6 +913,7 @@ bool UpdateAndDrawLibertyTouchOverlay(ImDrawList* draw, ImFont* font, float font
                 }
             }
             continue;
+        }
         }
     const Placed& c = s.placed[index];
     const Spec& spec = *c.spec;
@@ -924,6 +941,10 @@ bool UpdateAndDrawLibertyTouchOverlay(ImDrawList* draw, ImFont* font, float font
       ImVec2 v((position.x - c.center.x) / range, (position.y - c.center.y) / range);
       const float length = std::hypot(v.x, v.y);
       if (length > 1.0f) v = ImVec2(v.x / length, v.y / length);
+            else if (length > 0.01f && spec.button == 0) {
+                float smooth = std::pow(length, 1.30f) / length;
+                v = ImVec2(v.x * smooth, v.y * smooth);
+            }
       s.stick[spec.button] = v;
     } else if (spec.kind == Kind::kSteer) {
       s.steer += spec.button ? 1.0f : -1.0f;
