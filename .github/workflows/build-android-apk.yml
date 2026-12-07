@@ -49,15 +49,15 @@ concurrency:
 
 jobs:
   apk:
-    name: APK (${{ inputs.gpu || 'mali' }}, ${{ inputs.cpu || 'compatible' }}, pgo ${{ inputs.pgo || 'off' }})
+    name: APK (${{ inputs.gpu || 'adreno' }}, ${{ inputs.cpu || 'armv9' }}, pgo ${{ inputs.pgo || 'off' }})
     runs-on: windows-2022
     timeout-minutes: 360
     defaults:
       run:
         shell: bash
     env:
-      LIBERTY_GPU: ${{ inputs.gpu || 'mali' }}
-      LIBERTY_CPU: ${{ inputs.cpu || 'compatible' }}
+      LIBERTY_GPU: ${{ inputs.gpu || 'adreno' }}
+      LIBERTY_CPU: ${{ inputs.cpu || 'armv9' }}
       LIBERTY_PGO: ${{ inputs.pgo || 'off' }}
       NDK_VER: 29.0.14206865
       STRIP: '1'
