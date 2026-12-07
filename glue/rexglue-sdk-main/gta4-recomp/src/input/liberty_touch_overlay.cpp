@@ -1101,7 +1101,57 @@ bool ReadLibertyTouchOverlay(uint32_t user, rex::input::X_INPUT_GAMEPAD* output)
   if (now < s.skip_pulse_until) buttons |= X_INPUT_GAMEPAD_A | X_INPUT_GAMEPAD_B | X_INPUT_GAMEPAD_X;
   output->thumb_lx = lx;
   output->thumb_ly = ly;
-  output->thumb_rx = rx;
+  {
+        static SDL_FingerID free_cam_id = 0;
+        static float last_fx = 0.0f, last_fy = 0.0f;
+        static float live_cam_sens = 1.0f;
+        static int cam_poll_tick = 60;
+        if (++cam_poll_tick >= 60) {
+            cam_poll_tick = 0;
+            if (FILE* f = std::fopen("/storage/emulated/0/Android/data/com.libertyrecomp/files/cam_sens.txt", "r")) {
+                float val = 1.0f;
+                if (std::fscanf(f, "%f", &val) == 1 && val >= 0.1f && val <= 5.0f) live_cam_sens = val;
+                std::fclose(f);
+            }
+        }
+        int num_devs = 0;
+        SDL_TouchID* devs = SDL_GetTouchDevices(&num_devs);
+        bool found_cam = false;
+        if (devs) {
+            for (int d = 0; d < num_devs && !found_cam; ++d) {
+                int nf = 0;
+                SDL_Finger** flist = SDL_GetTouchFingers(devs[d], &nf);
+                if (flist) {
+                    for (int i = 0; i < nf; ++i) {
+                        SDL_Finger* fn = flist[i];
+                        if (!fn) continue;
+                        uint64_t fkey = (uint64_t(devs[d]) << 32) ^ uint64_t(fn->id);
+                        auto it = s.fingers.find(fkey);
+                        if (it != s.fingers.end() && it->second.control >= 0) continue;
+                        if (free_cam_id == 0 && fn->x > 0.35f) {
+                            free_cam_id = fn->id;
+                            last_fx = fn->x;
+                            last_fy = fn->y;
+                        }
+                        if (free_cam_id == fn->id) {
+                            found_cam = true;
+                            float dx = (fn->x - last_fx) * 32.0f * live_cam_sens;
+                            float dy = (fn->y - last_fy) * 18.0f * live_cam_sens;
+                            last_fx = fn->x;
+                            last_fy = fn->y;
+                            rx = int16_t(std::clamp(dx, -1.0f, 1.0f) * 32767.0f);
+                            ry = int16_t(std::clamp(-dy, -1.0f, 1.0f) * 32767.0f);
+                            break;
+                        }
+                    }
+                    SDL_free(flist);
+                }
+            }
+            SDL_free(devs);
+        }
+        if (!found_cam) free_cam_id = 0;
+    }
+    output->thumb_rx = rx;
   output->thumb_ry = ry;
   output->buttons = buttons;
   output->left_trigger = triggers[0];
