@@ -138,19 +138,6 @@ jobs:
           rm -f os/android/app/build/outputs/apk/debug/app-debug.apk
           bash os/android/scripts/build_apk.sh debug
 
-      - name: Name the APK
-        run: |
-          VERSION="$(grep -o 'versionName *= *"[^"]*"' os/android/app/build.gradle.kts | head -1 | sed 's/.*"\(.*\)"/\1/')"
-          [ "$LIBERTY_GPU" = "mali" ] && VERSION="$VERSION-mali"
-          SUFFIX="$(grep -o 'versionSuffix *= *"[^"]*"' os/android/app/build.gradle.kts | head -1 | sed 's/.*"\(.*\)"/\1/')"
-          VERSION="$VERSION$SUFFIX"
-          [ "$LIBERTY_CPU" = "armv9" ] && VERSION="$VERSION-armv9"
-          [ "$LIBERTY_PGO" = "generate" ] && VERSION="$VERSION-pgo-recording"
-          [ "$LIBERTY_PGO" = "use" ] && VERSION="$VERSION-pgo"
-          # cp "ZMOD-Liberty-$VERSION.apk"
-          echo "APK_NAME=ZMOD-Liberty-$VERSION.apk" >> "$GITHUB_ENV"
-          ls -la os/android/app/build/outputs/apk/debug/app-debug.apk
-
       - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
