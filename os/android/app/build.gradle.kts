@@ -35,12 +35,7 @@ android {
     // One fixed key for every build (Mali Edition alpha 1.4 and later), so a
     // new APK installs over the previous one as an update. GitHub's build
     // machines would otherwise sign each build with a new random debug key.
-    signingConfigs {
         getByName("debug") {
-            storeFile     = file("liberty-mali.keystore")
-            storePassword = "android"
-            keyAlias      = "liberty-mali"
-            keyPassword   = "android"
         }
     }
 
@@ -82,7 +77,6 @@ android {
         }
         release {
             isMinifyEnabled = false
-            signingConfig   = signingConfigs.getByName("debug")
         }
     }
 
