@@ -6479,7 +6479,7 @@ void Gta4NativeGraphicsSystem::RenderWorkerMain() {
           bound.read_epoch = read_epoch;
           const auto mark_read = [read_epoch](const NativeTextureResource* resource) {
             if (resource)
-              std::atomic_ref(resource->assembly_read_epoch).store(read_epoch, std::memory_order_relaxed);
+              __atomic_store_n(&resource->assembly_read_epoch, read_epoch, __ATOMIC_RELAXED);
           };
           for (const auto& texture : assembled.textures) {
             if (!texture) continue;
