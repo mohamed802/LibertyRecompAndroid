@@ -159,7 +159,6 @@ const std::vector<Spec>& Layout(Screen screen) {
       {"shoot", Kind::kTrigger, Anchor::kRight, 95, 385, 56, Icon::kBullet, "SHOOT", kRT, kOrange, kWhite},
       {"jump", Kind::kButton, Anchor::kRight, 365, 505, 42, Icon::kJump, "JUMP", X_INPUT_GAMEPAD_X, 0, kWhite},
       {"sprint", Kind::kButton, Anchor::kRight, 365, 650, 40, Icon::kRun, "SPRINT", X_INPUT_GAMEPAD_A, 0, kWhite},
-      {"camera", Kind::kStick, Anchor::kRight, 170, 590, 88, Icon::kView, "CAMERA", 1, 0, kWhite},
   };
   static const std::vector<Spec> driving = {
       {"pause", Kind::kButton, Anchor::kLeft, 62, 58, 32, Icon::kHouse, "PAUSE", X_INPUT_GAMEPAD_START, 0, kWhite},
@@ -177,7 +176,6 @@ const std::vector<Spec>& Layout(Screen screen) {
       {"handbrake", Kind::kButton, Anchor::kRight, 260, 455, 44, Icon::kHandbrake, "HANDBRAKE", X_INPUT_GAMEPAD_RIGHT_SHOULDER, kYellow, kYellow},
       {"brake", Kind::kTrigger, Anchor::kRight, 270, 620, 56, Icon::kBrake, "BRAKE", kLT, kRed, kRed},
       {"gas", Kind::kTrigger, Anchor::kRight, 100, 575, 70, Icon::kGas, "GAS", kRT, kGreen, kGreen},
-      {"camera", Kind::kStick, Anchor::kRight, 440, 615, 72, Icon::kView, "CAMERA", 1, 0, kWhite},
   };
   static const std::vector<Spec> phone = {
       {"pause", Kind::kButton, Anchor::kLeft, 62, 58, 32, Icon::kHouse, "PAUSE", X_INPUT_GAMEPAD_START, 0, kWhite},
@@ -823,6 +821,22 @@ bool UpdateAndDrawLibertyTouchOverlay(ImDrawList* draw, ImFont* font, float font
   }
 
   bool stick_owned[2] = {false, false};
+    static uint64_t cam_finger = 0;
+    static ImVec2 cam_last_pos(0.0f, 0.0f);
+    static float cam_sens = 1.0f;
+    static int cam_tick = 0;
+    if (++cam_tick >= 60) {
+        cam_tick = 0;
+        if (FILE* f = std::fopen("/storage/emulated/0/Android/data/com.libertyrecomp/files/cam_sens.txt", "r")) {
+            float val = 1.0f;
+            if (std::fscanf(f, "%f", &val) == 1 && val >= 0.1f && val <= 5.0f) cam_sens = val;
+            std::fclose(f);
+        }
+    }
+    if (cam_finger != 0 && !touches.count(cam_finger)) {
+        cam_finger = 0;
+        s.stick[1] = ImVec2(0.0f, 0.0f);
+    }
   bool layout_changed = false;
   s.steer = 0.0f;
   for (const auto& [key, position] : touches) {
@@ -866,7 +880,24 @@ bool UpdateAndDrawLibertyTouchOverlay(ImDrawList* draw, ImFont* font, float font
       found = s.fingers.emplace(key, finger).first;
     }
     const int index = found->second.control;
-    if (index < 0 || index >= int(s.placed.size())) continue;
+    if (index < 0 || index >= int(s.placed.size())) {
+            if (!s.editing && !stick_owned[1]) {
+                if (cam_finger == 0 && position.x > width * 0.38f) {
+                    cam_finger = key;
+                    cam_last_pos = position;
+                }
+                if (cam_finger == key) {
+                    stick_owned[1] = true;
+                    float dx = (position.x - cam_last_pos.x) / (unit * 14.0f) * cam_sens;
+                    float dy = (position.y - cam_last_pos.y) / (unit * 14.0f) * cam_sens;
+                    cam_last_pos = position;
+                    float len = std::hypot(dx, dy);
+                    if (len > 1.0f) { dx /= len; dy /= len; }
+                    s.stick[1] = ImVec2(dx, dy);
+                }
+            }
+            continue;
+        }
     const Placed& c = s.placed[index];
     const Spec& spec = *c.spec;
 
