@@ -147,14 +147,14 @@ jobs:
           [ "$LIBERTY_CPU" = "armv9" ] && VERSION="$VERSION-armv9"
           [ "$LIBERTY_PGO" = "generate" ] && VERSION="$VERSION-pgo-recording"
           [ "$LIBERTY_PGO" = "use" ] && VERSION="$VERSION-pgo"
-          cp os/android/app/build/outputs/apk/debug/app-debug.apk "ZMOD-Liberty-$VERSION.apk"
+          # cp "ZMOD-Liberty-$VERSION.apk"
           echo "APK_NAME=ZMOD-Liberty-$VERSION.apk" >> "$GITHUB_ENV"
-          ls -la ZMOD-Liberty-*.apk
+          ls -la os/android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.APK_NAME }}
-          path: ${{ env.APK_NAME }}
+          name: LibertyRecomp-Android
+          path: os/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
