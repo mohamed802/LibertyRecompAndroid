@@ -253,7 +253,8 @@ constexpr std::array kResolutionChoices = {
 };
 constexpr std::array kAspectChoices = {
     Choice{"auto", TextId::kDisplay},
-    Choice{"16:9", TextId::kOriginalAspect},
+    Choice{"16:9",
+        "20:9", TextId::kOriginalAspect},
     Choice{"16:10", TextId::kAspect16x10},
     Choice{"3:2", TextId::kAspect3x2},
     Choice{"4:3", TextId::kAspect4x3},
@@ -513,6 +514,8 @@ constexpr std::array<std::string_view, static_cast<size_t>(TextId::kCount)> kStr
     "Automatic",
     "1280 x 720",
     "1920 x 1080",
+        "2378 x 1080",
+        "2800 x 1272",
     "2560 x 1440",
     "3840 x 2160",
     "Display",

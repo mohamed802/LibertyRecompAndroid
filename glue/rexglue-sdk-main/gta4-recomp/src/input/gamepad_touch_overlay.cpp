@@ -23,7 +23,7 @@ REXCVAR_DEFINE_STRING(gta4_touch_layout, "liberty", "GTA IV/Input/Touch",
                       "driving, phone and menus; movable), gamepad (a fixed Xbox 360 controller) "
                       "or context (upstream's context-sensitive layout)")
     .allowed({"liberty", "gamepad", "context"});
-REXCVAR_DEFINE_STRING(gta4_touch_camera, "stick", "GTA IV/Input/Touch",
+REXCVAR_DEFINE_STRING(gta4_touch_camera, "swipe", "GTA IV/Input/Touch",
                       "How the right half of the screen moves the camera: swipe (the camera "
                       "follows your finger, like a mouse) or stick (a virtual joystick)")
     .allowed({"swipe", "stick"});
@@ -342,7 +342,21 @@ bool UpdateAndDrawGamepadTouchOverlay(ImDrawList* draw, ImFont* font, float font
         s.swipe_tracking = true;
       }
       const float dt = std::clamp(frame_seconds, 1.0f / 240.0f, 0.1f);
-      const float sensitivity = float(std::clamp(REXCVAR_GET(gta4_touch_swipe_sensitivity), 0.1, 5.0));
+      float live_sens = float(REXCVAR_GET(gta4_touch_swipe_sensitivity));
+        static float file_sens = -1.0f;
+        static int sens_tick = 60;
+        if (++sens_tick >= 60) {
+            sens_tick = 0;
+            if (FILE* f = std::fopen("/storage/emulated/0/Android/data/com.libertyrecomp/files/cam_sens.txt", "r")) {
+                float val = 1.0f;
+                if (std::fscanf(f, "%f", &val) == 1 && val >= 0.1f && val <= 5.0f) file_sens = val;
+                std::fclose(f);
+            } else {
+                file_sens = -1.0f;
+            }
+        }
+        if (file_sens > 0.0f) live_sens = file_sens;
+        const float sensitivity = std::clamp(live_sens, 0.1f, 5.0f);
       const float full_speed = height * 1.5f / sensitivity;
       const float target_x = std::clamp((position.x - s.swipe_last.x) / dt / full_speed, -1.0f, 1.0f);
       const float target_y = std::clamp((position.y - s.swipe_last.y) / dt / full_speed, -1.0f, 1.0f);
