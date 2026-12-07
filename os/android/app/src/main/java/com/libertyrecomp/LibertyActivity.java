@@ -161,7 +161,7 @@ public class LibertyActivity extends SDLActivity {
         String kgsl = readFirstLine(new File("/sys/class/kgsl/kgsl-3d0/gpu_model"));
         report.append("kgsl gpu: ").append(kgsl != null ? kgsl : "(not readable or not Adreno)")
                 .append('\n');
-        report.append("build: ").append(BuildConfig.GPU_FAMILY)
+        report.append("build: ").append("adreno")
                 .append(" (default driver ").append(DriverBridge.defaultMode()).append(")\n");
         report.append("driver.txt: ")
                 .append(mDriverText == null ? "(none)" : "\"" + mDriverText + "\"")

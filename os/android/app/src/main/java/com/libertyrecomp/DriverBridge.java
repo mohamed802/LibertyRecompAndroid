@@ -68,12 +68,12 @@ final class DriverBridge {
      * Adreno-only and cannot load on any other GPU).
      */
     static String defaultMode() {
-        return SYSTEM.equals(BuildConfig.DEFAULT_DRIVER) ? SYSTEM : TURNIP;
+        return SYSTEM.equals("turnip") ? SYSTEM : TURNIP;
     }
 
     /** True in the APK built with -PlibertyGpu=mali. */
     static boolean isMaliBuild() {
-        return "mali".equals(BuildConfig.GPU_FAMILY);
+        return "mali".equals("adreno");
     }
 
     static native String nativeInit(String nativeLibraryDir, String internalDriverDir,
